@@ -49,6 +49,10 @@ public enum Mixins implements IMixins {
             .addCommonMixins("minecraft.MixinBlockFire")
             .setApplyIf(() -> true)
             .setPhase(Phase.EARLY)),
+    PREDICT(new MixinBuilder("Show the stored fluid of a placed or broken block before the server answers")
+            .addClientMixins("minecraft.client.MixinPlayerControllerMP")
+            .setApplyIf(() -> true)
+            .setPhase(Phase.EARLY)),
     RENDER(new MixinBuilder("Draw the fluid stored in blocks")
             .addClientMixins(
                 "minecraft.client.MixinWorldRenderer",

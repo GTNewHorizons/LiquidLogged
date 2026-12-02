@@ -12,6 +12,7 @@ import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.IFluidBlock;
 
 import com.gtnewhorizons.liquidlogged.api.LiquidLoggedAPI;
+import com.gtnewhorizons.liquidlogged.internal.WorldFluids;
 
 import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -34,6 +35,16 @@ public class PlacementHandler {
         Fluid fluid = sourceFluid(snapshot.getReplacedBlock(), snapshot.meta);
         if (fluid != null) {
             LiquidLoggedAPI.setFluid(world, snapshot.x, snapshot.y, snapshot.z, fluid);
+        }
+    }
+
+    public static boolean clientPlacing;
+
+    /** Client side of {@link #fill}, which runs only on the server; its block packet corrects a wrong guess. */
+    public static void predict(World world, int x, int y, int z, Block replaced, int meta) {
+        Fluid fluid = sourceFluid(replaced, meta);
+        if (fluid != null && LiquidLoggedAPI.canHold(world, x, y, z, fluid)) {
+            WorldFluids.setClient(world.getChunkFromBlockCoords(x, z), x & 15, y, z & 15, fluid, 0);
         }
     }
 

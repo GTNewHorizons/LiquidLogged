@@ -15,6 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.gtnewhorizons.liquidlogged.api.LiquidLoggedBlockAccess;
 import com.gtnewhorizons.liquidlogged.internal.WorldFluids;
+import com.gtnewhorizons.liquidlogged.internal.fill.PlacementHandler;
 import com.gtnewhorizons.liquidlogged.internal.rules.BlockChangeRules;
 import com.gtnewhorizons.liquidlogged.internal.storage.ChunkFluids;
 import com.gtnewhorizons.liquidlogged.internal.tick.WorldFluidTicks;
@@ -66,8 +67,20 @@ public abstract class MixinWorld implements LiquidLoggedBlockAccess {
     @WrapMethod(method = "setBlock(IIILnet/minecraft/block/Block;II)Z")
     private boolean liquidlogged$applyBlockChangeRules(int x, int y, int z, Block block, int meta, int flags,
         Operation<Boolean> original) {
-        // Clients get fluids only from packets; applying rules there would race the server
-        Fluid fluid = isRemote ? null : liquidlogged$getFluid(x, y, z);
+        if (isRemote) {
+            // Clients get fluids only from packets; applying rules there would race the server
+            if (!PlacementHandler.clientPlacing) {
+                return original.call(x, y, z, block, meta, flags);
+            }
+            Block oldBlock = getBlock(x, y, z);
+            int oldMeta = getBlockMetadata(x, y, z);
+            boolean placed = original.call(x, y, z, block, meta, flags);
+            if (placed) {
+                PlacementHandler.predict((World) (Object) this, x, y, z, oldBlock, oldMeta);
+            }
+            return placed;
+        }
+        Fluid fluid = liquidlogged$getFluid(x, y, z);
         if (fluid == null) {
             return original.call(x, y, z, block, meta, flags);
         }
