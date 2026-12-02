@@ -18,7 +18,7 @@ import net.minecraftforge.fluids.FluidRegistry;
 import com.falsepattern.chunk.api.DataManager;
 import com.gtnewhorizons.liquidlogged.LiquidLogged;
 import com.gtnewhorizons.liquidlogged.Tags;
-import com.gtnewhorizons.liquidlogged.internal.light.LightHooks;
+import com.gtnewhorizons.liquidlogged.internal.WorldFluids;
 import com.gtnewhorizons.liquidlogged.internal.storage.ChunkFluids;
 import com.gtnewhorizons.liquidlogged.internal.storage.LiquidLoggedBlockPacket;
 import com.gtnewhorizons.liquidlogged.internal.storage.LiquidLoggedSection;
@@ -152,16 +152,7 @@ public final class FluidsDataManager
         int id = data.liquidlogged$getFluidId();
         int level = fluidLevel(data, id);
         Fluid fluid = id < 0 ? null : FluidRegistry.getFluid(id);
-        Fluid old = ChunkFluids.get(chunk, x, y, z);
-        if (old != fluid || ChunkFluids.level(chunk, x, y, z) != level) {
-            ChunkFluids.set(chunk, x, y, z, fluid, level);
-            if (old != fluid) {
-                LightHooks.onFluidChanged(chunk.worldObj, chunk, x, y, z, old, fluid);
-            }
-            int wx = chunk.xPosition << 4 | x;
-            int wz = chunk.zPosition << 4 | z;
-            chunk.worldObj.markBlockRangeForRenderUpdate(wx, y, wz, wx, y, wz);
-        }
+        WorldFluids.setClient(chunk, x, y, z, fluid, level);
     }
 
     @Override

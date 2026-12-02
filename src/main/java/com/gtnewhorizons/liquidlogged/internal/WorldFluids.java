@@ -51,4 +51,17 @@ public final class WorldFluids {
         }
         return true;
     }
+
+    public static void setClient(Chunk chunk, int x, int y, int z, @Nullable Fluid fluid, int level) {
+        Fluid old = ChunkFluids.get(chunk, x, y, z);
+        if (old != fluid || ChunkFluids.level(chunk, x, y, z) != level) {
+            ChunkFluids.set(chunk, x, y, z, fluid, level);
+            if (old != fluid) {
+                LightHooks.onFluidChanged(chunk.worldObj, chunk, x, y, z, old, fluid);
+            }
+            int wx = chunk.xPosition << 4 | x;
+            int wz = chunk.zPosition << 4 | z;
+            chunk.worldObj.markBlockRangeForRenderUpdate(wx, y, wz, wx, y, wz);
+        }
+    }
 }
