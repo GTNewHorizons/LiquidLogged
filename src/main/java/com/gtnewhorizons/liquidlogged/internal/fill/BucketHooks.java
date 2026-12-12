@@ -7,10 +7,12 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
+import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.player.FillBucketEvent;
 import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidContainerRegistry;
+import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
 import com.gtnewhorizons.liquidlogged.api.LiquidLoggedAPI;
@@ -44,7 +46,7 @@ public final class BucketHooks {
         if (!world.canMineBlock(player, x, y, z) || !player.canPlayerEdit(x, y, z, hit.sideHit, stack)) {
             return stack;
         }
-        if (!world.isRemote && !LiquidLoggedAPI.setFluid(world, x, y, z, fluid)) {
+        if (!pourIntoHolder(world, x, y, z, fluid)) {
             return stack;
         }
         return player.capabilities.isCreativeMode ? stack : bucketAfter;
@@ -94,7 +96,22 @@ public final class BucketHooks {
         if (fluid == null || hasSource(world, x, y, z) || !LiquidLoggedAPI.canHold(world, x, y, z, fluid)) {
             return false;
         }
-        return world.isRemote || LiquidLoggedAPI.setFluid(world, x, y, z, fluid);
+        return pourIntoHolder(world, x, y, z, fluid);
+    }
+
+    private static boolean pourIntoHolder(World world, int x, int y, int z, Fluid fluid) {
+        if (world.isRemote) {
+            return true;
+        }
+        if (world.provider.isHellWorld && fluid == FluidRegistry.WATER) {
+            float pitch = 2.6F + (world.rand.nextFloat() - world.rand.nextFloat()) * 0.8F;
+            world.playSoundEffect(x + 0.5D, y + 0.5D, z + 0.5D, "random.fizz", 0.5F, pitch);
+            if (world instanceof WorldServer server) {
+                server.func_147487_a("largesmoke", x + 0.5D, y + 0.5D, z + 0.5D, 8, 0.25D, 0.25D, 0.25D, 0.0D);
+            }
+            return true;
+        }
+        return LiquidLoggedAPI.setFluid(world, x, y, z, fluid);
     }
 
     private static boolean hasSource(World world, int x, int y, int z) {
