@@ -51,4 +51,22 @@ public final class WorldFluids {
         }
         return true;
     }
+
+    /** Updates the client cache, lighting and rendering at chunk-local coordinates. */
+    public static void setClient(Chunk chunk, int x, int y, int z, @Nullable Fluid fluid, int level) {
+        Fluid old = ChunkFluids.get(chunk, x, y, z);
+        if (old == fluid && ChunkFluids.level(chunk, x, y, z) == level) {
+            return;
+        }
+        if (!ChunkFluids.set(chunk, x, y, z, fluid, level)) {
+            return;
+        }
+        World world = chunk.worldObj;
+        if (old != fluid) {
+            LightHooks.onFluidChanged(world, chunk, x, y, z, old, fluid);
+        }
+        int wx = chunk.xPosition << 4 | x;
+        int wz = chunk.zPosition << 4 | z;
+        world.markBlockRangeForRenderUpdate(wx, y, wz, wx, y, wz);
+    }
 }

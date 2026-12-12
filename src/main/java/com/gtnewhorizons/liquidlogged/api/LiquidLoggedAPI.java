@@ -3,6 +3,7 @@ package com.gtnewhorizons.liquidlogged.api;
 import javax.annotation.Nullable;
 
 import net.minecraft.block.Block;
+import net.minecraft.init.Blocks;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
@@ -14,6 +15,7 @@ import net.minecraftforge.fluids.FluidRegistry;
 import com.gtnewhorizons.liquidlogged.api.event.FluidLogEvent;
 import com.gtnewhorizons.liquidlogged.internal.WorldFluids;
 import com.gtnewhorizons.liquidlogged.internal.fill.PlacementHandler;
+import com.gtnewhorizons.liquidlogged.internal.rules.BlockChangeRules;
 import com.gtnewhorizons.liquidlogged.internal.rules.HolderRegistry;
 import com.gtnewhorizons.liquidlogged.internal.storage.LiquidLoggedSection;
 
@@ -50,10 +52,35 @@ public final class LiquidLoggedAPI {
         return setFluid(world, x, y, z, fluid, 0);
     }
 
-    /** Returns true when the client should wait for the server to place a block at these coordinates. */
+    /** Use this overload when a custom item chooses its block during placement. */
     public static boolean shouldDeferPlacement(World world, int x, int y, int z) {
-        return world.isRemote && world.blockExists(x, y, z)
-            && PlacementHandler.replacedFluid(world.getBlock(x, y, z), world.getBlockMetadata(x, y, z)) != null;
+        return shouldDeferPlacement(world, x, y, z, null);
+    }
+
+    /** Returns true if the client should wait for the server to place a potential fluid holder. */
+    public static boolean shouldDeferPlacement(World world, int x, int y, int z, @Nullable Block block) {
+        if (!world.isRemote || !world.blockExists(x, y, z)) {
+            return false;
+        }
+        Fluid fluid = PlacementHandler.replacedFluid(world.getBlock(x, y, z), world.getBlockMetadata(x, y, z));
+        return fluid != null && (block == null || HolderRegistry.mayHold(block, fluid));
+    }
+
+    /** Call on the client after custom removal leaves air to show the stored fluid until the server responds. */
+    public static boolean finishRemoval(World world, int x, int y, int z) {
+        if (!world.isRemote || !world.blockExists(x, y, z) || world.getBlock(x, y, z) != Blocks.air) {
+            return false;
+        }
+        Fluid fluid = getFluid(world, x, y, z);
+        if (fluid == null) {
+            return false;
+        }
+        Block replacement = BlockChangeRules.sourceBlock(fluid);
+        if (replacement == null || !world.setBlock(x, y, z, replacement, WorldFluids.level(world, x, y, z), 2)) {
+            return false;
+        }
+        WorldFluids.setClient(world.getChunkFromBlockCoords(x, z), x & 15, y, z & 15, null, 0);
+        return true;
     }
 
     /** Call with a pre-placement snapshot after the server installs the complete holder and before sending updates. */

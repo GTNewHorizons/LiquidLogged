@@ -24,8 +24,9 @@ public enum Mixins implements IMixins {
             .addCommonMixins("minecraft.MixinItemBucket", "minecraft.MixinWorld_RayTrace")
             .setApplyIf(() -> true)
             .setPhase(Phase.EARLY)),
-    PLACEMENT(new MixinBuilder("Retain fluid when placement succeeds")
+    PLACEMENT(new MixinBuilder("Keep fluid when players place or break blocks")
             .addCommonMixins("minecraft.MixinForgeHooks", "minecraft.MixinItemBlock")
+            .addClientMixins("minecraft.client.MixinPlayerControllerMP")
             .setApplyIf(() -> true)
             .setPhase(Phase.EARLY)),
     LIQUID_NEIGHBOURS(new MixinBuilder("Liquids see blocks holding a fluid as that fluid's source")

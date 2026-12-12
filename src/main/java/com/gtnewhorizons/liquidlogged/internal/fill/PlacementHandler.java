@@ -13,23 +13,19 @@ public final class PlacementHandler {
     private PlacementHandler() {}
 
     public static @Nullable Fluid replacedFluid(Block replaced, int meta) {
-        return replaced == Blocks.water || replaced == Blocks.flowing_water ? FluidRegistry.WATER
-            : sourceFluid(replaced, meta);
-    }
-
-    /** Returns the fluid if the replaced block was a full source, else null. */
-    static @Nullable Fluid sourceFluid(Block replaced, int meta) {
         if (replaced == Blocks.water || replaced == Blocks.flowing_water) {
-            return meta == 0 ? FluidRegistry.WATER : null;
+            return FluidRegistry.WATER;
+        }
+        if (meta != 0) {
+            return null;
         }
         if (replaced == Blocks.lava || replaced == Blocks.flowing_lava) {
-            return meta == 0 ? FluidRegistry.LAVA : null;
+            return FluidRegistry.LAVA;
         }
-        if (replaced instanceof IFluidBlock) {
-            Fluid fluid = ((IFluidBlock) replaced).getFluid();
-            // Forge classic fluids use meta 0 for the source block
-            return meta == 0 ? fluid : null;
-        }
-        return null;
+        return replaced instanceof IFluidBlock fluidBlock ? fluidBlock.getFluid() : null;
+    }
+
+    static @Nullable Fluid sourceFluid(Block replaced, int meta) {
+        return meta == 0 ? replacedFluid(replaced, meta) : null;
     }
 }

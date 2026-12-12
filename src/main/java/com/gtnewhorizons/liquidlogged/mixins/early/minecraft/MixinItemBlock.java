@@ -23,7 +23,7 @@ public abstract class MixinItemBlock {
             target = "Lnet/minecraft/item/ItemBlock;placeBlockAt(Lnet/minecraft/item/ItemStack;Lnet/minecraft/entity/player/EntityPlayer;Lnet/minecraft/world/World;IIIIFFFI)Z"))
     private boolean liquidlogged$deferFluidPlacement(ItemBlock item, ItemStack stack, EntityPlayer player, World world,
         int x, int y, int z, int side, float hitX, float hitY, float hitZ, int metadata, Operation<Boolean> original) {
-        if (LiquidLoggedAPI.shouldDeferPlacement(world, x, y, z)) {
+        if (LiquidLoggedAPI.shouldDeferPlacement(world, x, y, z, item.field_150939_a)) {
             return true;
         }
         return original.call(item, stack, player, world, x, y, z, side, hitX, hitY, hitZ, metadata);
