@@ -25,6 +25,12 @@ public final class HolderRegistry {
             .add(predicate);
     }
 
+    /** Checks for a matching holder type before placement, when the tile entity does not exist yet. */
+    public static boolean mayHold(Block block, Fluid fluid) {
+        return block instanceof IFluidHolder || PREDICATES.containsKey(block)
+            || (fluid == FluidRegistry.WATER && VanillaHolders.isVanillaHolder(block));
+    }
+
     public static boolean canHold(IBlockAccess world, int x, int y, int z, Fluid fluid) {
         Block block = world.getBlock(x, y, z);
         int meta = world.getBlockMetadata(x, y, z);
