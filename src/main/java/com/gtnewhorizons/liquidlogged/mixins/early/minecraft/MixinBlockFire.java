@@ -9,6 +9,8 @@ import net.minecraftforge.common.util.ForgeDirection;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.gtnewhorizons.liquidlogged.internal.client.RenderHooks;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -31,16 +33,12 @@ public abstract class MixinBlockFire {
         return liquidlogged$holdsWater(world, x, y, z) ? 0 : original.call(block, world, x, y, z, face);
     }
 
-    @WrapOperation(
-        method = "getChanceToEncourageFire",
-        remap = false,
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/block/Block;getFireSpreadSpeed(Lnet/minecraft/world/IBlockAccess;IIILnet/minecraftforge/common/util/ForgeDirection;)I",
-            remap = false))
-    private int liquidlogged$spreadSpeed(Block block, IBlockAccess world, int x, int y, int z, ForgeDirection face,
-        Operation<Integer> original) {
-        return liquidlogged$holdsWater(world, x, y, z) ? 0 : original.call(block, world, x, y, z, face);
+    @Inject(method = "getChanceToEncourageFire", at = @At("HEAD"), cancellable = true, remap = false)
+    private void liquidlogged$spreadSpeed(IBlockAccess world, int x, int y, int z, int chance, ForgeDirection face,
+        CallbackInfoReturnable<Integer> cir) {
+        if (liquidlogged$holdsWater(world, x, y, z)) {
+            cir.setReturnValue(chance);
+        }
     }
 
     @WrapOperation(
