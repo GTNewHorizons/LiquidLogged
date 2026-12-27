@@ -107,7 +107,12 @@ public final class BucketHooks {
             float pitch = 2.6F + (world.rand.nextFloat() - world.rand.nextFloat()) * 0.8F;
             world.playSoundEffect(x + 0.5D, y + 0.5D, z + 0.5D, "random.fizz", 0.5F, pitch);
             if (world instanceof WorldServer server) {
-                server.func_147487_a("largesmoke", x + 0.5D, y + 0.5D, z + 0.5D, 8, 0.25D, 0.25D, 0.25D, 0.0D);
+                for (int i = 0; i < 8; i++) {
+                    double px = x + world.rand.nextDouble();
+                    double py = y + world.rand.nextDouble();
+                    double pz = z + world.rand.nextDouble();
+                    server.func_147487_a("largesmoke", px, py, pz, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+                }
             }
             return true;
         }
