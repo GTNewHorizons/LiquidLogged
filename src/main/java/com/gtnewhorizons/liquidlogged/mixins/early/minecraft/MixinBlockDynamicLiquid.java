@@ -3,6 +3,8 @@ package com.gtnewhorizons.liquidlogged.mixins.early.minecraft;
 import net.minecraft.block.BlockDynamicLiquid;
 import net.minecraft.block.material.Material;
 import net.minecraft.world.World;
+import net.minecraftforge.fluids.Fluid;
+import net.minecraftforge.fluids.FluidRegistry;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -16,6 +18,10 @@ import com.llamalad7.mixinextras.sugar.Local;
 
 @Mixin(BlockDynamicLiquid.class)
 public abstract class MixinBlockDynamicLiquid {
+
+    private static Fluid liquidlogged$fluid(BlockDynamicLiquid liquid) {
+        return liquid.getMaterial() == Material.lava ? FluidRegistry.LAVA : FluidRegistry.WATER;
+    }
 
     // As in 26.2, flowing liquid does not wash away blocks that may hold a fluid (rails, signs, ladders...)
     @Inject(method = "func_149807_p", at = @At("HEAD"), cancellable = true)
@@ -38,7 +44,7 @@ public abstract class MixinBlockDynamicLiquid {
             z = nz;
         }
         if (LoggedFlow.isHolder(world, nx, ny, nz)) {
-            return liquid.getMaterial() != Material.water || !LoggedFlow.canEnterHolder(world, x, y, z, nx, ny, nz);
+            return !LoggedFlow.canEnterHolder(world, liquidlogged$fluid(liquid), x, y, z, nx, ny, nz);
         }
         return LoggedFlow.isHolder(world, x, y, z) && !LoggedFlow.canPassBetween(world, x, y, z, nx, ny, nz)
             || original.call(liquid, world, nx, ny, nz);
@@ -51,11 +57,16 @@ public abstract class MixinBlockDynamicLiquid {
             target = "Lnet/minecraft/block/BlockDynamicLiquid;func_149809_q(Lnet/minecraft/world/World;III)Z"))
     private boolean liquidlogged$canFlowDown(BlockDynamicLiquid liquid, World world, int nx, int ny, int nz,
         Operation<Boolean> original) {
-        return original.call(liquid, world, nx, ny, nz) || liquid.getMaterial() == Material.water
-            && world.getBlock(nx, ny + 1, nz)
-                .getMaterial() == Material.water
-            && LoggedFlow.canEnterHolder(world, nx, ny + 1, nz, nx, ny, nz)
-            && LoggedFlow.canStrengthenWater(world, nx, ny, nz, world.getBlockMetadata(nx, ny + 1, nz) | 8);
+        return original.call(liquid, world, nx, ny, nz) || world.getBlock(nx, ny + 1, nz)
+            .getMaterial() == liquid.getMaterial()
+            && LoggedFlow.canEnterHolder(world, liquidlogged$fluid(liquid), nx, ny + 1, nz, nx, ny, nz)
+            && LoggedFlow.canStrengthen(
+                world,
+                liquidlogged$fluid(liquid),
+                nx,
+                ny,
+                nz,
+                world.getBlockMetadata(nx, ny + 1, nz) | 8);
     }
 
     @WrapOperation(
@@ -66,10 +77,11 @@ public abstract class MixinBlockDynamicLiquid {
     private void liquidlogged$flowIntoHolder(BlockDynamicLiquid liquid, World world, int nx, int ny, int nz, int level,
         Operation<Void> original, @Local(argsOnly = true, ordinal = 0) int x,
         @Local(argsOnly = true, ordinal = 1) int y, @Local(argsOnly = true, ordinal = 2) int z) {
-        if (liquid.getMaterial() == Material.water && LoggedFlow.isHolder(world, nx, ny, nz)) {
+        if (LoggedFlow.isHolder(world, nx, ny, nz)) {
             if (world.getBlock(x, y, z)
-                .getMaterial() == Material.water && LoggedFlow.canEnterHolder(world, x, y, z, nx, ny, nz)) {
-                LoggedFlow.flowIntoHolder(world, nx, ny, nz, level);
+                .getMaterial() == liquid.getMaterial()
+                && LoggedFlow.canEnterHolder(world, liquidlogged$fluid(liquid), x, y, z, nx, ny, nz)) {
+                LoggedFlow.flowIntoHolder(world, liquidlogged$fluid(liquid), nx, ny, nz, level);
             }
             return;
         }

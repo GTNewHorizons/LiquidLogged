@@ -17,6 +17,7 @@ import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.fluids.BlockFluidClassic;
 import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidRegistry;
 
@@ -28,7 +29,6 @@ import com.gtnewhorizons.liquidlogged.internal.WorldFluids;
 import com.gtnewhorizons.liquidlogged.internal.rules.FaceSolidity;
 import com.gtnewhorizons.liquidlogged.internal.rules.HolderRegistry;
 import com.gtnewhorizons.liquidlogged.internal.rules.VanillaHolders;
-import com.gtnewhorizons.liquidlogged.mixins.early.minecraft.AccessorBlockDynamicLiquid;
 import com.gtnewhorizons.liquidlogged.mixins.early.minecraft.AccessorBlockLiquid;
 
 /** Updates vanilla liquids stored inside other blocks. */
@@ -43,126 +43,152 @@ public final class LoggedFlow {
 
     /** Recalculates and spreads the stored fluid at (x, y, z). */
     public static void tick(World world, int x, int y, int z, Fluid fluid) {
-        Block flowing = flowingBlock(fluid);
+        BlockFluidClassic forge = fluid.getBlock() instanceof BlockFluidClassic block ? block : null;
+        Block flowing = forge != null ? forge : flowingBlock(fluid);
         if (flowing == null) {
             if (WARNED.add(fluid.getName())) {
-                LiquidLogged.LOG
-                    .warn("Stored fluid '{}' is not a vanilla liquid; it does not flow out of blocks", fluid.getName());
+                LiquidLogged.LOG.warn(
+                    "Stored fluid '{}' has no supported flow rules; it does not flow out of blocks",
+                    fluid.getName());
             }
             return;
         }
+        FlowAccess flow = (FlowAccess) flowing;
+        int quanta = flow.liquidlogged$quanta();
+        int dy = flow.liquidlogged$verticalStep();
+        int step = FlowLevels.step(fluid == FluidRegistry.LAVA, world.provider.isHellWorld);
         int level = WorldFluids.level(world, x, y, z);
+        boolean verticalSupply = forge != null && hasVerticalSupply(world, forge, x, y, z, dy);
         if (level != 0) {
-            int next = LiquidLoggedAPI.canHold(world, x, y, z, fluid) ? incomingWaterLevel(world, x, y, z) : -1;
-            if (next != level) {
-                if (!WorldFluids.setUnchecked(world, x, y, z, next < 0 ? null : fluid, Math.max(next, 0)) || next < 0) {
-                    return;
-                }
-                level = next;
+            int next = -1;
+            if (LiquidLoggedAPI.canHold(world, x, y, z, fluid)) {
+                if (forge == null) next = incomingLevel(world, x, y, z, fluid, step);
+                else next = verticalSupply ? 1 : classicLevel(world, forge, x, y, z, dy, quanta);
             }
-        }
-        AccessorBlockDynamicLiquid liquid = (AccessorBlockDynamicLiquid) flowing;
-        if (fluid == FluidRegistry.WATER && canEnterHolder(world, x, y, z, x, y - 1, z)
-            && flowIntoHolder(world, x, y - 1, z, level | 8)) {
-            return;
-        }
-        if (level != 0 && waterLevel(world, x, y, z, ForgeDirection.DOWN) >= 0) {
-            return;
-        }
-        if (canPass(world, x, y, z, ForgeDirection.DOWN) && liquid.liquidlogged$canFlowInto(world, x, y - 1, z)) {
-            // Vanilla BlockDynamicLiquid.updateTick: lava falling onto water turns it into stone
-            if (flowing.getMaterial() == Material.lava && world.getBlock(x, y - 1, z)
-                .getMaterial() == Material.water) {
-                world.setBlock(x, y - 1, z, Blocks.stone);
-                ((AccessorBlockLiquid) flowing).liquidlogged$fizz(world, x, y - 1, z);
+            if (next < 0) {
+                WorldFluids.setUnchecked(world, x, y, z, null);
                 return;
             }
-            liquid.liquidlogged$flowInto(world, x, y - 1, z, level | 8);
-            return;
+            if (next != level && !WorldFluids.setUnchecked(world, x, y, z, fluid, next)) return;
+            level = next;
         }
-        int step = flowing.getMaterial() == Material.lava && !world.provider.isHellWorld ? 2 : 1;
-        int out = level >= 8 ? 1 : level + step;
-        if (out >= 8) {
-            return;
+        int ny = y + dy;
+        int vertical = forge != null ? 1 : level | 8;
+        if (canPass(world, x, y, z, dy < 0 ? ForgeDirection.DOWN : ForgeDirection.UP)) {
+            if (isHolder(world, x, ny, z)) {
+                if (tryFill(world, fluid, x, ny, z, vertical)) return;
+            } else if (flow.liquidlogged$canFlowInto(world, x, ny, z)) {
+                if (fluid == FluidRegistry.LAVA && world.getBlock(x, ny, z)
+                    .getMaterial() == Material.water) {
+                    world.setBlock(x, ny, z, Blocks.stone);
+                    ((AccessorBlockLiquid) flowing).liquidlogged$fizz(world, x, ny, z);
+                } else {
+                    flow.liquidlogged$flowInto(world, x, ny, z, vertical);
+                }
+                return;
+            }
+            if (level != 0 && (forge != null ? forge.getQuantaValue(world, x, ny, z) > 0
+                : neighbourLevel(world, fluid, x, y, z, ForgeDirection.DOWN) >= 0)) return;
         }
-        // Index order of vanilla func_149808_o: x-1, x+1, z-1, z+1
-        boolean[] dirs = liquid.liquidlogged$optimalFlowDirections(world, x, y, z);
+        int out = forge != null ? FlowLevels.classic(level, quanta) : FlowLevels.fromSide(level, step);
+        if (out < 0 || forge == null && out >= 8) return;
+        if (verticalSupply) out = 1;
+        boolean[] dirs = flow.liquidlogged$optimalFlowDirections(world, x, y, z);
         for (int i = 0; i < SIDEWAYS.length; i++) {
             ForgeDirection d = SIDEWAYS[i];
-            if (dirs[i] && canPass(world, x, y, z, d)) {
-                int nx = x + d.offsetX;
-                int nz = z + d.offsetZ;
-                if (fluid == FluidRegistry.WATER && canEnterHolder(world, x, y, z, nx, y, nz)) {
-                    flowIntoHolder(world, nx, y, nz, out);
-                } else {
-                    liquid.liquidlogged$flowInto(world, nx, y, nz, out);
-                }
+            if (!dirs[i] || !canPass(world, x, y, z, d)) continue;
+            int nx = x + d.offsetX;
+            int nz = z + d.offsetZ;
+            if (isHolder(world, nx, y, nz)) {
+                tryFill(world, fluid, nx, y, nz, out);
+            } else {
+                flow.liquidlogged$flowInto(world, nx, y, nz, out);
             }
         }
     }
 
-    private static int incomingWaterLevel(World world, int x, int y, int z) {
-        int above = waterLevel(world, x, y, z, ForgeDirection.UP);
+    private static boolean tryFill(World world, Fluid fluid, int x, int y, int z, int level) {
+        return LiquidLoggedAPI.canHold(world, x, y, z, fluid) && flowIntoHolder(world, fluid, x, y, z, level);
+    }
+
+    private static boolean hasVerticalSupply(World world, BlockFluidClassic block, int x, int y, int z, int dy) {
+        return block.getQuantaValue(world, x, y - dy, z) > 0 && canPassBetween(world, x, y, z, x, y - dy, z);
+    }
+
+    private static int classicLevel(World world, BlockFluidClassic block, int x, int y, int z, int dy, int quanta) {
+        int next = -1;
+        for (ForgeDirection side : SIDEWAYS) {
+            if (!canPass(world, x, y, z, side)) continue;
+            int nx = x + side.offsetX;
+            int nz = z + side.offsetZ;
+            if (hasVerticalSupply(world, block, nx, y, nz, dy)) return 1;
+            int candidate = FlowLevels.classic(quanta - block.getQuantaValue(world, nx, y, nz), quanta);
+            if (candidate == 1) return 1;
+            if (candidate > 0 && (next < 0 || candidate < next)) next = candidate;
+        }
+        return next;
+    }
+
+    private static int incomingLevel(World world, int x, int y, int z, Fluid fluid, int step) {
+        int above = neighbourLevel(world, fluid, x, y, z, ForgeDirection.UP);
         if (above >= 0) {
             return above | 8;
         }
         int next = 8;
         for (ForgeDirection side : SIDEWAYS) {
-            int level = waterLevel(world, x, y, z, side);
+            int level = neighbourLevel(world, fluid, x, y, z, side);
             if (level >= 0) {
-                next = Math.min(next, level >= 8 ? 1 : level + 1);
+                next = Math.min(next, FlowLevels.fromSide(level, step));
             }
         }
         return next < 8 ? next : -1;
     }
 
-    private static int waterLevel(World world, int x, int y, int z, ForgeDirection side) {
+    private static int neighbourLevel(World world, Fluid fluid, int x, int y, int z, ForgeDirection side) {
         if (!canPass(world, x, y, z, side)) {
             return -1;
         }
         int nx = x + side.offsetX;
         int ny = y + side.offsetY;
         int nz = z + side.offsetZ;
-        if (LiquidLoggedAPI.getFluid(world, nx, ny, nz) == FluidRegistry.WATER) {
+        if (LiquidLoggedAPI.getFluid(world, nx, ny, nz) == fluid) {
             return WorldFluids.level(world, nx, ny, nz);
         }
-        return world.getBlock(nx, ny, nz)
-            .getMaterial() == Material.water ? world.getBlockMetadata(nx, ny, nz) : -1;
+        Block neighbour = world.getBlock(nx, ny, nz);
+        if (neighbour != fluid.getBlock() && neighbour != flowingBlock(fluid)) return -1;
+        return world.getBlockMetadata(nx, ny, nz);
     }
 
-    public static boolean canEnterHolder(World world, int x, int y, int z, int nx, int ny, int nz) {
-        if (!LiquidLoggedAPI.canHold(world, nx, ny, nz, FluidRegistry.WATER)) {
+    public static boolean canEnterHolder(World world, Fluid fluid, int x, int y, int z, int nx, int ny, int nz) {
+        if (!LiquidLoggedAPI.canHold(world, nx, ny, nz, fluid)) {
             return false;
         }
         Fluid stored = LiquidLoggedAPI.getFluid(world, nx, ny, nz);
-        return (stored == null || stored == FluidRegistry.WATER && WorldFluids.level(world, nx, ny, nz) > 0)
+        return (stored == null || stored == fluid && WorldFluids.level(world, nx, ny, nz) > 0)
             && canPassBetween(world, x, y, z, nx, ny, nz);
     }
 
-    public static boolean canStrengthenWater(World world, int x, int y, int z, int level) {
+    public static boolean canStrengthen(World world, Fluid fluid, int x, int y, int z, int level) {
         Fluid stored = LiquidLoggedAPI.getFluid(world, x, y, z);
         if (stored == null) {
             return true;
         }
-        if (stored != FluidRegistry.WATER) {
+        if (stored != fluid) {
             return false;
         }
         int old = WorldFluids.level(world, x, y, z);
-        boolean falling = level >= 8;
-        boolean wasFalling = old >= 8;
-        return old > 0 && (falling == wasFalling ? level < old : falling);
+        return FlowLevels.stronger(old, level, fluid == FluidRegistry.WATER || fluid == FluidRegistry.LAVA);
     }
 
-    public static boolean flowIntoHolder(World world, int x, int y, int z, int level) {
-        if (!canStrengthenWater(world, x, y, z, level)) {
+    public static boolean flowIntoHolder(World world, Fluid fluid, int x, int y, int z, int level) {
+        if (!canStrengthen(world, fluid, x, y, z, level)) {
             return false;
         }
         Fluid stored = LiquidLoggedAPI.getFluid(world, x, y, z);
-        if (stored == null
-            && MinecraftForge.EVENT_BUS.post(new FluidLogEvent(world, x, y, z, null, FluidRegistry.WATER))) {
+        if (stored == null && MinecraftForge.EVENT_BUS.post(new FluidLogEvent(world, x, y, z, null, fluid))) {
             return false;
         }
-        return WorldFluids.setUnchecked(world, x, y, z, FluidRegistry.WATER, level);
+        return WorldFluids.setUnchecked(world, x, y, z, fluid, level);
     }
 
     /** Returns the flowing vanilla block for water and lava, null for other fluids. */
@@ -245,8 +271,6 @@ public final class LoggedFlow {
     /** Returns true if flowing fluid must not wash this block away, because it may hold a fluid. */
     public static boolean isHolder(World world, int x, int y, int z) {
         Block block = world.getBlock(x, y, z);
-        return VanillaHolders.isVanillaHolder(block) || block instanceof IFluidHolder
-            || LiquidLoggedAPI.getFluid(world, x, y, z) != null
-            || HolderRegistry.canHold(world, x, y, z, FluidRegistry.WATER);
+        return HolderRegistry.mayHold(block, FluidRegistry.WATER) || LiquidLoggedAPI.getFluid(world, x, y, z) != null;
     }
 }

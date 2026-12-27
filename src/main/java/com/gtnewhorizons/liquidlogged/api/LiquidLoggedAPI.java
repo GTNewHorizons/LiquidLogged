@@ -10,7 +10,6 @@ import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.BlockSnapshot;
 import net.minecraftforge.fluids.Fluid;
-import net.minecraftforge.fluids.FluidRegistry;
 
 import com.gtnewhorizons.liquidlogged.api.event.FluidLogEvent;
 import com.gtnewhorizons.liquidlogged.internal.WorldFluids;
@@ -18,6 +17,7 @@ import com.gtnewhorizons.liquidlogged.internal.fill.PlacementHandler;
 import com.gtnewhorizons.liquidlogged.internal.rules.BlockChangeRules;
 import com.gtnewhorizons.liquidlogged.internal.rules.HolderRegistry;
 import com.gtnewhorizons.liquidlogged.internal.storage.LiquidLoggedSection;
+import com.gtnewhorizons.liquidlogged.internal.tick.WorldFluidTicks;
 
 /** Entry point for other mods: read and change the fluid stored inside blocks. */
 public final class LiquidLoggedAPI {
@@ -96,13 +96,7 @@ public final class LiquidLoggedAPI {
         if (fluid == null || world.getBlock(replaced.x, replaced.y, replaced.z) == oldBlock) {
             return false;
         }
-        return setFluid(
-            world,
-            replaced.x,
-            replaced.y,
-            replaced.z,
-            fluid,
-            fluid == FluidRegistry.WATER ? replaced.meta : 0);
+        return setFluid(world, replaced.x, replaced.y, replaced.z, fluid, replaced.meta);
     }
 
     private static boolean setFluid(World world, int x, int y, int z, @Nullable Fluid fluid, int level) {
@@ -122,11 +116,15 @@ public final class LiquidLoggedAPI {
         return WorldFluids.setUnchecked(world, x, y, z, fluid, level);
     }
 
-    /** Drops the stored fluid if the block no longer accepts it; call after a TE change that keeps the block. */
+    /** Call after a tile entity changes to remove an unsupported fluid or schedule a flow update. */
     public static void revalidate(World world, int x, int y, int z) {
+        if (world.isRemote) return;
         Fluid fluid = getFluid(world, x, y, z);
-        if (fluid != null && !canHold(world, x, y, z, fluid)) {
+        if (fluid == null) return;
+        if (!canHold(world, x, y, z, fluid)) {
             setFluid(world, x, y, z, null);
+        } else {
+            WorldFluidTicks.schedule(world, x, y, z, fluid);
         }
     }
 }
