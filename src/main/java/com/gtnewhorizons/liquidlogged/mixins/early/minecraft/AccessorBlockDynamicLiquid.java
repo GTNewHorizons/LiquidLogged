@@ -6,9 +6,11 @@ import net.minecraft.world.World;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
+import com.gtnewhorizons.liquidlogged.internal.flow.FlowAccess;
+
 /** Invokers for the private spreading helpers of BlockDynamicLiquid. */
 @Mixin(BlockDynamicLiquid.class)
-public interface AccessorBlockDynamicLiquid {
+public interface AccessorBlockDynamicLiquid extends FlowAccess {
 
     @Invoker("func_149808_o")
     boolean[] liquidlogged$optimalFlowDirections(World world, int x, int y, int z);
